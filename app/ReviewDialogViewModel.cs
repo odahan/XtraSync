@@ -41,13 +41,16 @@ public sealed class ReviewDialogViewModel
         Groups = [new("Files to copy (including replacements)", Statistics.CopyFiles, Statistics.CopyBytes),
             new("Files to delete", Statistics.DeleteFiles, Statistics.DeleteBytes),
             new("Existing versions to overwrite (included above)", Statistics.ReplaceFiles, Statistics.ReplacedBytes)];
-        Actions = plan.Actions.Select(action =>
-        {
-            OperationStatistics item = OperationStatistics.ForAction(plan, action);
-            return new ReviewAction(action.Kind,
-                action.Kind.StartsWith("Delete", StringComparison.Ordinal) ? "Destination only" : action.Direction,
-                action.RelativePath, item.CopyBytes + item.DeleteBytes);
-        }).ToArray();
+        Actions = ActionsFor(plan);
         Conflicts = plan.Conflicts?.ToArray() ?? [];
     }
+
+    /// <summary>Lists each planned operation with its size, as validated in the confirmation.</summary>
+    public static List<ReviewAction> ActionsFor(MirrorPlan plan) => plan.Actions.Select(action =>
+    {
+        OperationStatistics item = OperationStatistics.ForAction(plan, action);
+        return new ReviewAction(action.Kind,
+            action.Kind.StartsWith("Delete", StringComparison.Ordinal) ? "Destination only" : action.Direction,
+            action.RelativePath, item.CopyBytes + item.DeleteBytes);
+    }).ToList();
 }

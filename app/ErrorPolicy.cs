@@ -196,7 +196,19 @@ public class FileSystemAccess
     public virtual long Length(string path) => new FileInfo(path).Length;
     public virtual long FileTime(string path) => File.GetLastWriteTimeUtc(path).ToFileTimeUtc();
     public virtual void CreateDirectory(string path) => Directory.CreateDirectory(path);
-    public virtual void DeleteFile(string path) => File.Delete(path);
+    public virtual void DeleteFile(string path)
+    {
+        try { DeleteFileCore(path); }
+        catch (UnauthorizedAccessException)
+        {
+            FileAttributes attributes = Attributes(path);
+            if ((attributes & FileAttributes.ReadOnly) == 0) throw;
+            SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+            DeleteFileCore(path);
+        }
+    }
+    protected virtual void DeleteFileCore(string path) => File.Delete(path);
+    public virtual void SetAttributes(string path, FileAttributes attributes) => File.SetAttributes(path, attributes);
     public virtual void DeleteDirectory(string path) => Directory.Delete(path, false);
     public virtual Stream OpenRead(string path) => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
     public virtual Stream CreateNew(string path) => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);

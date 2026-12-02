@@ -1,18 +1,16 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Input;
 using System.IO;
 using Microsoft.Win32;
 
 namespace XtraSync;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
+    private const int ResultsTab = 1;
     private bool closingAfterRun;
     private bool closingRequested;
     public MainWindow() : this(new MainViewModel())
@@ -22,10 +20,12 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
+        ThemeSelector.SelectedIndex = (int)App.CurrentTheme;
         viewModel.ConfirmMirror = ConfirmMirror;
         viewModel.ChooseFolder = ChooseFolder;
         viewModel.EditFilters = EditFilters;
         DataContext = viewModel;
+        viewModel.ShowResults = () => WorkspaceTabs.SelectedIndex = ResultsTab;
         Closing += async (_, e) =>
         {
             var viewModel = (MainViewModel)DataContext;
@@ -43,7 +43,20 @@ public partial class MainWindow : Window
             viewModel.RememberFolder(false);
             viewModel.RememberExclusions();
         };
-        SourceInitialized += (_, _) => DarkChrome.Apply(this);
+    }
+
+    private void ThemeSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (ThemeSelector.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var mode = (AppThemeMode)ThemeSelector.SelectedIndex;
+        if (mode != App.CurrentTheme)
+        {
+            App.ChangeTheme(mode);
+        }
     }
 
     /// <summary>Opens the optional donation page in the default browser.</summary>
@@ -150,17 +163,5 @@ public partial class MainWindow : Window
     {
         var dialog = new ReviewDialog(plan) { Owner = this };
         return dialog.ShowDialog() == true;
-    }
-}
-
-internal static class DarkChrome
-{
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
-
-    public static void Apply(Window window)
-    {
-        int enabled = 1;
-        DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, 20, ref enabled, sizeof(int));
     }
 }

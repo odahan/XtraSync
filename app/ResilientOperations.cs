@@ -161,6 +161,13 @@ internal static class ResilientOperations
             OperationStatistics count = OperationStatistics.ForAction(plan, action);
             control.Issue(new(category, outcome, control.Snapshot.Phase, action.Kind, target, message,
                 action.Kind.EndsWith("folder", StringComparison.Ordinal), count.CopyBytes + count.DeleteBytes, exception));
+            OperationState state = outcome switch
+            {
+                IssueOutcome.Skipped => OperationState.Skipped,
+                IssueOutcome.AlreadyAbsent => OperationState.AlreadyAbsent,
+                _ => OperationState.Failed
+            };
+            control.ActionChanged?.Invoke(new(action, state, exception is null ? message : $"{message} {exception.Message}"));
         }
         AttemptResult<T> Attempt<T>(Func<T> work, FileAction action, string target, string path, string operation)
         {

@@ -1,15 +1,15 @@
 using System.Windows;
+using Wpf.Ui.Controls;
 
 namespace XtraSync;
 
-public partial class FilterDialog : Window
+public partial class FilterDialog : FluentWindow
 {
     public FilterDialog(FilterSettings settings)
     {
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height;
         DataContext = new FilterDialogViewModel(settings);
-        SourceInitialized += (_, _) => DarkChrome.Apply(this);
     }
 
     public FilterSettings Settings => ((FilterDialogViewModel)DataContext).ToSettings();

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.IO;
@@ -6,6 +7,8 @@ namespace XtraSync;
 
 public partial class MainViewModel : ObservableObject
 {
+    public string AppVersion => $"v{typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"}";
+
     private readonly FolderHistory folderHistory;
     private readonly ExclusionList exclusionList;
     private readonly RunLogStore runLogs;
@@ -88,6 +91,14 @@ public partial class MainViewModel : ObservableObject
     public string PauseLabel => IsPaused ? "Resume" : "Pause";
     [ObservableProperty] private string status = "Choose two folders to begin.";
     [ObservableProperty] private List<ComparisonRow> rows = [];
+    [ObservableProperty] private List<OperationRow> operations = [];
+    [ObservableProperty] private bool showingOperations;
+    [ObservableProperty] private string operationSummary = "";
+    private Dictionary<FileAction, OperationRow> operationRows = [];
+    private readonly ConcurrentQueue<ActionOutcome> actionOutcomes = new();
+    public int ResultCount => ShowingOperations ? Operations.Count : Rows.Count;
+    public bool IsResultsEmpty => ResultCount == 0;
+    public Action? ShowResults { get; set; }
 
     public Func<MirrorPlan, bool>? ConfirmMirror { get; set; }
     public Func<string, string, string?>? ChooseFolder { get; set; }
@@ -277,6 +288,58 @@ public partial class MainViewModel : ObservableObject
 
     private bool CanRun() => !IsBusy;
 
+    partial void OnRowsChanged(List<ComparisonRow> value) => OnResultsChanged();
+
+    partial void OnOperationsChanged(List<OperationRow> value) => OnResultsChanged();
+
+    partial void OnShowingOperationsChanged(bool value) => OnResultsChanged();
+
+    private void OnResultsChanged()
+    {
+        OnPropertyChanged(nameof(ResultCount));
+        OnPropertyChanged(nameof(IsResultsEmpty));
+    }
+
+    /// <summary>Applies outcomes reported by the worker thread to the planned rows, on the UI thread.</summary>
+    private void ApplyActionOutcomes()
+    {
+        bool changed = false;
+        while (actionOutcomes.TryDequeue(out ActionOutcome? outcome))
+        {
+            if (operationRows.TryGetValue(outcome.Action, out OperationRow? row))
+            {
+                row.Apply(outcome.State, outcome.Detail);
+                changed = true;
+            }
+        }
+
+        if (changed) OperationSummary = SummarizeOperations(Operations);
+    }
+
+    private static string SummarizeOperations(IEnumerable<OperationRow> rows)
+    {
+        var counts = rows.GroupBy(row => row.State).ToDictionary(group => group.Key, group => group.Count());
+        var parts = new List<string>();
+        foreach (OperationState state in Enum.GetValues<OperationState>())
+        {
+            if (counts.TryGetValue(state, out int count) && count > 0)
+            {
+                parts.Add($"{StateName(state)} {count:N0}");
+            }
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    private static string StateName(OperationState state) => state switch
+    {
+        OperationState.Done => "Done",
+        OperationState.AlreadyAbsent => "Already absent",
+        OperationState.Skipped => "Skipped",
+        OperationState.Failed => "Failed",
+        _ => "Pending"
+    };
+
     partial void OnIsBusyChanged(bool value)
     {
         OnPropertyChanged(nameof(CanEdit));
@@ -375,6 +438,7 @@ public partial class MainViewModel : ObservableObject
         RunLogSession? run = null;
         void UpdateProgress(OperationProgress update)
         {
+            ApplyActionOutcomes();
             if (currentGeneration != generation || update.Sequence <= lastSequence) return;
             lastSequence = update.Sequence;
             Phase = update.WaitingReason ?? update.Phase;
@@ -402,7 +466,10 @@ public partial class MainViewModel : ObservableObject
         {
             run?.Observe(update);
             ((IProgress<OperationProgress>)progress).Report(update);
-        }, issueHandler: issue => run?.Diagnostic(issue));
+        }, issueHandler: issue => run?.Diagnostic(issue))
+        {
+            ActionChanged = actionOutcomes.Enqueue
+        };
         control = operation;
         IsBusy = true;
         IsPaused = false;
@@ -417,6 +484,10 @@ public partial class MainViewModel : ObservableObject
         RunFiles = "";
         Problems = new();
         Rows = [];
+        Operations = [];
+        operationRows = [];
+        OperationSummary = "";
+        ShowingOperations = false;
         try
         {
             string operationName = mode switch
@@ -446,6 +517,7 @@ public partial class MainViewModel : ObservableObject
             {
                 Status = "Comparing folders…";
                 Rows = await Task.Run(() => FolderService.Compare(left, right, settings, operation, differencesOnly: true));
+                ShowResults?.Invoke();
                 OperationProgress comparison = operation.Snapshot;
                 Status = $"{comparison.Total:N0} items · {comparison.EqualFiles:N0} equal files · " +
                     $"{comparison.DifferentItems:N0} differences";
@@ -474,6 +546,21 @@ public partial class MainViewModel : ObservableObject
                     Status = "Synchronization cancelled. No files changed.";
                     return;
                 }
+                List<ReviewAction> planned = ReviewDialogViewModel.ActionsFor(plan);
+                var lookup = new Dictionary<FileAction, OperationRow>();
+                var rows = new List<OperationRow>(plan.Actions.Count);
+                for (int index = 0; index < plan.Actions.Count; index++)
+                {
+                    var row = new OperationRow(plan.Actions[index], planned[index]);
+                    rows.Add(row);
+                    lookup.TryAdd(row.Action, row);
+                }
+
+                operationRows = lookup;
+                Operations = rows;
+                OperationSummary = SummarizeOperations(rows);
+                ShowingOperations = true;
+                ShowResults?.Invoke();
                 Status = mode == MirrorMode.Both ? "Synchronizing both ways…" : "Mirroring folders…";
                 ExecutionResult result = await Task.Run(() => FolderService.Execute(plan, operation));
                 UpdateProgress(operation.Snapshot);
@@ -481,6 +568,8 @@ public partial class MainViewModel : ObservableObject
                 {
                     Status = "Comparing folders after execution…";
                     Rows = await Task.Run(() => FolderService.Compare(left, right, settings, operation, differencesOnly: true));
+                    ShowingOperations = false;
+                    ShowResults?.Invoke();
                 }
                 else
                 {

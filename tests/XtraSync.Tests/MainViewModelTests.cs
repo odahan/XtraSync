@@ -258,6 +258,74 @@ public sealed class MainViewModelTests : TestWorkspace
     }
 
     [Theory]
+    [InlineData(MirrorMode.Left)]
+    [InlineData(MirrorMode.Right)]
+    public async Task ConfirmedMirrorListsPlannedOperationsInResults(MirrorMode mode)
+    {
+        string source = mode == MirrorMode.Left ? Right : Left;
+        Write(source, "planned/file");
+        var model = new MainViewModel(new FolderHistory(Path.Combine(Root, "history.json")),
+            new ExclusionList(Path.Combine(Root, "exclusions.json")), new RunLogStore(Path.Combine(Root, "reports")))
+        {
+            LeftPath = Left, RightPath = Right, ConfirmMirror = _ => true
+        };
+
+        int shown = 0;
+        model.ShowResults = () => shown++;
+
+        await Command(model, mode).ExecuteAsync(null);
+
+        Assert.True(model.ShowingOperations);
+        Assert.Equal(1, shown);
+        Assert.Contains(model.Operations, operation => operation.Kind == "Copy file" && operation.RelativePath.EndsWith("file"));
+        Assert.All(model.Operations, operation => Assert.Equal(OperationState.Done, operation.State));
+        Assert.Equal(model.Operations.Count, model.ResultCount);
+        Assert.Contains("Done", model.OperationSummary);
+        AssertIdle(model);
+    }
+
+    [Fact]
+    public async Task FailedCopyIsReportedOnItsOwnRowWhileOtherOperationsComplete()
+    {
+        Write(Left, "planned/file");
+        var fs = new FaultFileSystem { MoveFault = (_, _) => new UnauthorizedAccessException() };
+        var model = new MainViewModel(new FolderHistory(Path.Combine(Root, "history.json")),
+            new ExclusionList(Path.Combine(Root, "exclusions.json")), new RunLogStore(Path.Combine(Root, "reports")), fs.Policy())
+        {
+            LeftPath = Left, RightPath = Right, ConfirmMirror = _ => true
+        };
+
+        await Command(model, MirrorMode.Right).ExecuteAsync(null);
+
+        var failed = Assert.Single(model.Operations, operation => operation.Kind == "Copy file");
+        Assert.Equal(OperationState.Failed, failed.State);
+        Assert.Equal("Failed", failed.Label);
+        Assert.False(string.IsNullOrWhiteSpace(failed.Tooltip.Split('\n').Last()));
+        Assert.Contains(model.Operations, operation => operation.Kind == "Create folder" && operation.State == OperationState.Done);
+        Assert.Contains("Failed 1", model.OperationSummary);
+        AssertIdle(model);
+    }
+
+    [Fact]
+    public async Task DeclinedMirrorDoesNotShowResults()
+    {
+        Write(Left, "planned/file");
+        var model = new MainViewModel(new FolderHistory(Path.Combine(Root, "history.json")),
+            new ExclusionList(Path.Combine(Root, "exclusions.json")), new RunLogStore(Path.Combine(Root, "reports")))
+        {
+            LeftPath = Left, RightPath = Right, ConfirmMirror = _ => false
+        };
+        int shown = 0;
+        model.ShowResults = () => shown++;
+
+        await Command(model, MirrorMode.Right).ExecuteAsync(null);
+
+        Assert.Equal(0, shown);
+        Assert.Empty(model.Operations);
+        AssertIdle(model);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task DeclinedOrMissingReviewPreventsAllWrites(bool attachCallback)

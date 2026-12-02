@@ -38,6 +38,9 @@ public sealed class OperationControl : IDisposable
     public OperationProgress Snapshot { get; private set; } = new("Ready", "", 0, 0, 0, 0, 0);
     public OperationStatistics AppliedStatistics => applied ?? new();
 
+    /// <summary>Receives the final outcome of each applied operation. Called from the worker thread.</summary>
+    public Action<ActionOutcome>? ActionChanged { get; init; }
+
     /// <summary>Creates operation controls with an optional clock for deterministic progress reporting.</summary>
     public OperationControl(Action<OperationProgress>? report = null, TimeProvider? timeProvider = null,
         Action<OperationIssue>? issueHandler = null)
@@ -145,6 +148,7 @@ public sealed class OperationControl : IDisposable
         else files++;
         if (statistics is not null) applied = (applied ?? new()).Add(statistics);
         fileBytes = fileSize = 0;
+        ActionChanged?.Invoke(new(action, OperationState.Done, ""));
         Publish();
     }
 

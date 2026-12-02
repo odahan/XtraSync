@@ -9,6 +9,7 @@ internal sealed class FaultFileSystem : FileSystemAccess
     public Func<string, int, Exception?>? OpenFault { get; set; }
     public Func<string, int, Exception?>? CreateFault { get; set; }
     public Func<string, int, Exception?>? DeleteFileFault { get; set; }
+    public Func<string, int, Exception?>? SetAttributesFault { get; set; }
     public Func<string, int, Exception?>? DeleteFolderFault { get; set; }
     public Func<string, int, Exception?>? MoveFault { get; set; }
     public Func<string, int, Exception?>? ProbeFault { get; set; }
@@ -32,7 +33,8 @@ internal sealed class FaultFileSystem : FileSystemAccess
     public override Stream OpenRead(string path) { Check("open", path, OpenFault); return InputFactory?.Invoke(path) ?? base.OpenRead(path); }
     public override Stream CreateNew(string path) => OutputFactory?.Invoke(path) ?? base.CreateNew(path);
     public override void CreateDirectory(string path) { Check("create", path, CreateFault); base.CreateDirectory(path); }
-    public override void DeleteFile(string path) { Check("delete-file", path, DeleteFileFault); base.DeleteFile(path); }
+    protected override void DeleteFileCore(string path) { Check("delete-file", path, DeleteFileFault); base.DeleteFileCore(path); }
+    public override void SetAttributes(string path, FileAttributes attributes) { Check("set-attributes", path, SetAttributesFault); base.SetAttributes(path, attributes); }
     public override void DeleteDirectory(string path) { Check("delete-folder", path, DeleteFolderFault); base.DeleteDirectory(path); }
     public override void Move(string source, string destination) { Check("move", destination, MoveFault); base.Move(source, destination); }
     public override void ProbeRoot(string path) { Check("probe", path, ProbeFault); base.ProbeRoot(path); }

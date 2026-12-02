@@ -191,7 +191,8 @@
           <p>Un échec isolé ne doit pas nécessairement bloquer les autres fichiers. À l’inverse, une source ou une cible douteuse ne doit pas être considérée comme un dossier vide.</p>
           <div class="table-wrap"><table><thead><tr><th scope="col">Situation</th><th scope="col">Réaction de XtraSync</th></tr></thead><tbody>
             <tr><td>Fichier verrouillé ou erreur d’E/S transitoire isolée</td><td>Deux nouvelles tentatives, après 250 ms puis 750 ms. Si elles échouent, l’élément est journalisé en échec ; le travail indépendant continue.</td></tr>
-            <tr><td>Accès refusé, chemin invalide/trop long, dossier devenu non vide</td><td>Échec de l’élément sans nouvelle tentative ; préservation des données restantes et poursuite du travail indépendant.</td></tr>
+            <tr><td>Fichier cible en lecture seule dont la suppression a été validée</td><td>Après un refus de suppression, retire uniquement l’attribut <strong>ReadOnly</strong>, conserve les autres attributs et réessaie une fois. La source et les permissions NTFS ne sont pas modifiées. Si le changement d’attribut ou la suppression échoue encore, l’élément reste en échec et ses dossiers parents sont protégés.</td></tr>
+            <tr><td>Autre accès refusé, chemin invalide/trop long, dossier devenu non vide</td><td>Échec de l’élément sans nouvelle tentative ; préservation des données restantes et poursuite du travail indépendant.</td></tr>
             <tr><td>Fichier source disparu après l’aperçu</td><td>Échec de sa copie, préservation de sa destination existante. Cette disparition ne crée pas une nouvelle suppression de miroir.</td></tr>
             <tr><td>Cible à supprimer déjà absente</td><td>Signalée comme déjà absente ; elle n’est pas comptée comme effectivement supprimée.</td></tr>
             <tr><td>Balayage partiel ou impossible</td><td>Périmètre marqué <strong>Unavailable</strong>. Les modifications de ce périmètre et les changements destructeurs de ses parents sont bloqués ; il n’est jamais traité comme vide.</td></tr>
@@ -359,7 +360,8 @@ XtraSync-2026-11-18-14-32-09.html</code></pre>
           <p>An isolated failure need not block other files. An unreliable source or destination, however, must never be treated as an empty folder.</p>
           <div class="table-wrap"><table><thead><tr><th scope="col">Situation</th><th scope="col">XtraSync response</th></tr></thead><tbody>
             <tr><td>Locked file or isolated transient I/O failure</td><td>Two retries, after 250 ms and 750 ms. If they fail, records the item as failed and continues independent work.</td></tr>
-            <tr><td>Access denied, invalid/too-long path, directory that became nonempty</td><td>Records an item failure without retrying, preserves remaining data and continues independent work.</td></tr>
+            <tr><td>Read-only destination file whose deletion was reviewed</td><td>After deletion is denied, clears only the <strong>ReadOnly</strong> attribute, preserves other attributes and retries once. Source attributes and NTFS permissions are not changed. If the attribute change or deletion still fails, records the item failure and protects its parent folders.</td></tr>
+            <tr><td>Other access denied, invalid/too-long path, directory that became nonempty</td><td>Records an item failure without retrying, preserves remaining data and continues independent work.</td></tr>
             <tr><td>Source file disappeared after preview</td><td>Fails its copy and preserves its existing destination. The disappearance does not create a new mirror deletion.</td></tr>
             <tr><td>Deletion target is already absent</td><td>Records it as already absent; does not count it as an actual deletion.</td></tr>
             <tr><td>Partial or failed scan</td><td>Marks the scope <strong>Unavailable</strong>. Blocks changes within it and destructive changes to its ancestors; never treats it as empty.</td></tr>

@@ -115,6 +115,54 @@ public sealed class UpstreamFilterTests : TestWorkspace
         Assert.True(File.Exists(Path.Combine(Left, ".git/config")));
     }
 
+    [Theory]
+    [InlineData(MirrorMode.Right)]
+    [InlineData(MirrorMode.Left)]
+    public void ReadOnlyExcludedTargetTreeIsDeletedWithoutChangingSource(MirrorMode mode)
+    {
+        string source = mode == MirrorMode.Right ? Left : Right;
+        string destination = mode == MirrorMode.Right ? Right : Left;
+        string sourceObject = Write(source, ".git/objects/pack/source.pack");
+        string targetObject = Write(destination, ".git/objects/pack/target.pack");
+        File.SetAttributes(sourceObject, FileAttributes.ReadOnly | FileAttributes.Archive);
+        File.SetAttributes(targetObject, FileAttributes.ReadOnly | FileAttributes.Archive);
+        try
+        {
+            var plan = FolderService.Plan(Left, Right, mode,
+                new(FolderExclusions: ".git", DeleteExcludedFromDestination: true));
+            var result = FolderService.Execute(plan);
+            Assert.False(Directory.Exists(Path.Combine(destination, ".git")));
+            Assert.True(File.Exists(sourceObject));
+            Assert.Equal(FileAttributes.ReadOnly, File.GetAttributes(sourceObject) & FileAttributes.ReadOnly);
+            Assert.Equal(1, result.Applied.DeleteFiles);
+            Assert.Equal(3, result.Applied.DeleteFolders);
+            Assert.False(result.Problems.HasIssues);
+        }
+        finally
+        {
+            if (File.Exists(sourceObject)) File.SetAttributes(sourceObject, FileAttributes.Normal);
+            if (File.Exists(targetObject)) File.SetAttributes(targetObject, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public void ReadOnlyExcludedTargetIsPreservedWithoutCleanup()
+    {
+        Write(Left, ".git/config");
+        string target = Write(Right, ".git/objects/pack/target.pack");
+        File.SetAttributes(target, FileAttributes.ReadOnly | FileAttributes.Archive);
+        try
+        {
+            var plan = FolderService.Plan(Left, Right, MirrorMode.Right,
+                new(FolderExclusions: ".git", DeleteExcludedFromDestination: false));
+            Assert.Empty(plan.Actions);
+            FolderService.Execute(plan);
+            Assert.True(File.Exists(target));
+            Assert.Equal(FileAttributes.ReadOnly, File.GetAttributes(target) & FileAttributes.ReadOnly);
+        }
+        finally { if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal); }
+    }
+
     [Fact]
     public void CleanupStillRespectsShallowScope()
     {

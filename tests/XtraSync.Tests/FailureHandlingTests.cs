@@ -134,6 +134,48 @@ public sealed class FailureHandlingTests : TestWorkspace
     }
 
     [Fact]
+    public void ReadOnlyOrphanIsDeletedAndItsParentCanThenBeRemoved()
+    {
+        string target = Write(Right, "orphan/readonly", "old");
+        File.SetAttributes(target, FileAttributes.ReadOnly | FileAttributes.Archive | FileAttributes.Hidden);
+        try
+        {
+            var result = FolderService.Execute(FolderService.Plan(Left, Right, MirrorMode.Right, new()));
+            Assert.False(Directory.Exists(Path.Combine(Right, "orphan")));
+            Assert.Equal(1, result.Applied.DeleteFiles);
+            Assert.Equal(1, result.Applied.DeleteFolders);
+            Assert.False(result.Problems.HasIssues);
+        }
+        finally { if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal); }
+    }
+
+    [Fact]
+    public void FailureToClearReadOnlyAttributePreservesFileAndBlocksParentDeletion()
+    {
+        Write(Left, "good", "source");
+        string target = Path.GetFullPath(Write(Right, "orphan/readonly", "old"));
+        File.SetAttributes(target, FileAttributes.ReadOnly | FileAttributes.Archive);
+        var fs = new FaultFileSystem
+        {
+            SetAttributesFault = (path, _) => path == target ? new UnauthorizedAccessException("denied") : null
+        };
+        try
+        {
+            var result = FolderService.Execute(Plan(fs));
+            Assert.True(File.Exists(target));
+            Assert.Equal(FileAttributes.ReadOnly, File.GetAttributes(target) & FileAttributes.ReadOnly);
+            Assert.Equal("source", File.ReadAllText(Path.Combine(Right, "good")));
+            Assert.Equal(1, fs.Count("delete-file", target));
+            Assert.Equal(1, fs.Count("set-attributes", target));
+            Assert.Equal(1, result.Problems.FailedFiles);
+            Assert.Equal(1, result.Problems.SkippedFolders);
+            Assert.Equal(0, result.Applied.DeleteFolders);
+            Assert.Equal(1, result.Applied.CopyFiles);
+        }
+        finally { if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal); }
+    }
+
+    [Fact]
     public void FailedFolderCreationSkipsDescendantCopiesWithoutOpeningTheirSources()
     {
         string child = Write(Left, "new/child");
