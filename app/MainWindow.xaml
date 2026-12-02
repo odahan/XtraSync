@@ -38,7 +38,7 @@
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="XtraSync" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
             <TextBlock Text="{Binding AppVersion}" Style="{StaticResource MutedText}" FontSize="13" Margin="8,4,0,0" VerticalAlignment="Center"/>
-            <TextBlock Text="FOLDER COMPARISON &amp; SYNCHRONIZATION" Style="{StaticResource SectionLabel}" Margin="14,4,0,0"/>
+            <TextBlock Text="FOLDER COMPARISON &amp; SYNCHRONIZATION" Style="{StaticResource SectionLabel}" Margin="14,4,0,0" VerticalAlignment="Center"/>
           </StackPanel>
           <TextBlock Text="{Binding HelpError}" Foreground="{DynamicResource SystemFillColorCautionBrush}" TextWrapping="Wrap" MaxWidth="780" HorizontalAlignment="Left"/>
         </StackPanel>
