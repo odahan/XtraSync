@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 using OD.GitHubUpdater;
 
 namespace XtraSync;
@@ -81,16 +82,26 @@ public partial class MainWindow
                 return;
 
             cancellation.ThrowIfCancellationRequested();
-            UpdateStatus.Text = "Downloading and verifying the update…";
-            var result = await updater.InstallAsync(update, canClose: () => Dispatcher.Invoke(() =>
+            var waitWindow = new UpdateProgressWindow(this, $"Downloading XtraSync {version}…", update.AssetSize);
+            waitWindow.Show();
+            InstallResult result;
+            try
             {
-                if (cancellation.IsCancellationRequested || closingRequested || !viewModel.CanInstallUpdate)
-                    return false;
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                result = await updater.InstallAsync(update, canClose: () => Dispatcher.Invoke(() =>
+                {
+                    if (cancellation.IsCancellationRequested || closingRequested || !viewModel.CanInstallUpdate)
+                        return false;
 
-                viewModel.IsUpdateShutdownPending = true;
-                UpdateStatus.Text = "Preparing to restart…";
-                return true;
-            }), cancellationToken: cancellation);
+                    viewModel.IsUpdateShutdownPending = true;
+                    waitWindow.SetWaitingPhase("Preparing to restart…");
+                    return true;
+                }), progress: new Progress<long>(waitWindow.ReportDownload), cancellationToken: cancellation);
+            }
+            finally
+            {
+                waitWindow.Dismiss();
+            }
 
             if (result.Status == InstallStatus.ReadyToExit)
             {
@@ -101,7 +112,6 @@ public partial class MainWindow
 
             viewModel.IsUpdateShutdownPending = false;
             cancellation.ThrowIfCancellationRequested();
-            UpdateStatus.Text = "";
             if (result.Diagnostic is { } installError)
                 await UpdateDialog.ShowAsync(this, "Update failed", installError.Message);
             else if (!closingRequested)

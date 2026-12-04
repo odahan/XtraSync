@@ -8,15 +8,7 @@ internal static class Program
     [STAThread]
     internal static int Main(string[] args)
     {
-        UpdateDiagnostic? diagnostic = null;
-        if (GitHubUpdater.TryHandleUpdateMode(args, null))
-        {
-            diagnostic = GitHubUpdater.ApplyUpdateModeAsync(showFailureMessage: false).GetAwaiter().GetResult();
-            if (diagnostic is null)
-                return 0;
-        }
-
-        var app = new App { UpdateFailure = diagnostic };
+        var app = new App { IsApplyingUpdate = GitHubUpdater.TryHandleUpdateMode(args, null) };
         app.InitializeComponent();
         return app.Run();
     }

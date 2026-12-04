@@ -14,7 +14,7 @@ public partial class App : Application
     });
 
     public static AppThemeMode CurrentTheme { get; private set; } = AppThemeMode.System;
-    internal UpdateDiagnostic? UpdateFailure { get; init; }
+    internal bool IsApplyingUpdate { get; init; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -24,13 +24,11 @@ public partial class App : Application
         {
             var preference = new ThemePreference();
             preference.Load();
-            if (UpdateFailure is { } failure)
+            if (IsApplyingUpdate)
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 ApplyTheme(preference.Mode);
-                string title = failure.Code == UpdateErrorCode.NoPendingUpdate ? "No update pending" : "Update failed";
-                await UpdateDialog.ShowAsync(null, title, failure.Message);
-                Shutdown(1);
+                await ApplyUpdateAsync();
                 return;
             }
 
@@ -73,6 +71,35 @@ public partial class App : Application
             Console.Error.WriteLine(exception);
             Shutdown(1);
         }
+    }
+
+    private async Task ApplyUpdateAsync()
+    {
+        var apply = Task.Run(() => GitHubUpdater.ApplyUpdateModeAsync(showFailureMessage: false));
+        UpdateProgressWindow? waitWindow = null;
+        if (await Task.WhenAny(apply, Task.Delay(200)) != apply)
+        {
+            waitWindow = new UpdateProgressWindow(null, "Installing the update and restarting XtraSync…");
+            waitWindow.Show();
+        }
+
+        UpdateDiagnostic? failure;
+        try
+        {
+            failure = await apply;
+        }
+        finally
+        {
+            waitWindow?.Dismiss();
+        }
+
+        if (failure is not null)
+        {
+            string title = failure.Code == UpdateErrorCode.NoPendingUpdate ? "No update pending" : "Update failed";
+            await UpdateDialog.ShowAsync(null, title, failure.Message);
+        }
+
+        Shutdown(failure is null ? 0 : 1);
     }
 
     /// <summary>Applies a theme immediately and remembers the choice for the next launch.</summary>
