@@ -5,7 +5,7 @@
         Title="Name filters" Width="860" Height="760" MinWidth="660" MinHeight="600"
         WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True" WindowBackdropType="None"
         Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-  <Grid>
+  <Grid Background="{DynamicResource ApplicationBackgroundBrush}">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <ui:TitleBar Title="Name filters"/>
     <DockPanel Grid.Row="1" Margin="24,8,24,22">

@@ -15,6 +15,7 @@ public sealed class ThemePreferenceTests : TestWorkspace
     [Theory]
     [InlineData(AppThemeMode.Light)]
     [InlineData(AppThemeMode.Dark)]
+    [InlineData(AppThemeMode.Noir)]
     [InlineData(AppThemeMode.System)]
     public void RoundTripsEachMode(AppThemeMode mode)
     {

@@ -20,7 +20,7 @@
       </Style.Triggers>
     </Style>
   </ui:FluentWindow.Resources>
-  <Grid>
+  <Grid Background="{DynamicResource ApplicationBackgroundBrush}">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <ui:TitleBar Title="XtraSync"/>
     <Grid Grid.Row="1" Margin="28,6,28,22">
@@ -45,10 +45,11 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
           <ComboBox x:Name="ThemeSelector" Width="128" SelectionChanged="ThemeSelected" AutomationProperties.Name="Appearance"
-                    ToolTip="Choose light or dark appearance, or follow Windows">
+                    ToolTip="Choose Light, Dark or Noir, or follow Windows">
             <ComboBoxItem Content="System"/>
             <ComboBoxItem Content="Light"/>
             <ComboBoxItem Content="Dark"/>
+            <ComboBoxItem Content="Noir"/>
           </ComboBox>
           <ui:Button Content="Buy Me a Coffee" Icon="{ui:SymbolIcon Heart24}" Click="OpenDonationPage" Margin="8,0,0,0"
                      ToolTip="Open Buy Me a Coffee in your browser to support XtraSync"/>

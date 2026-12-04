@@ -7,7 +7,8 @@ public enum AppThemeMode
 {
     System,
     Light,
-    Dark
+    Dark,
+    Noir
 }
 
 /// <summary>Stores the chosen appearance in the current user's local application data.</summary>

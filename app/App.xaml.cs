@@ -8,6 +8,11 @@ namespace XtraSync;
 
 public partial class App : Application
 {
+    private static readonly Lazy<ResourceDictionary> NoirPalette = new(() => new ResourceDictionary
+    {
+        Source = new Uri("pack://application:,,,/XtraSync;component/NoirPalette.xaml")
+    });
+
     public static AppThemeMode CurrentTheme { get; private set; } = AppThemeMode.System;
     internal UpdateDiagnostic? UpdateFailure { get; init; }
 
@@ -87,14 +92,21 @@ public partial class App : Application
     private static void ApplyTheme(AppThemeMode mode)
     {
         CurrentTheme = mode;
+        var dictionaries = Current.Resources.MergedDictionaries;
+        if (NoirPalette.IsValueCreated)
+            dictionaries.Remove(NoirPalette.Value);
+
         if (mode == AppThemeMode.System)
         {
             ApplicationThemeManager.ApplySystemTheme();
             return;
         }
 
-        ApplicationThemeManager.Apply(mode == AppThemeMode.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light,
+        ApplicationThemeManager.Apply(mode == AppThemeMode.Light ? ApplicationTheme.Light : ApplicationTheme.Dark,
             WindowBackdropType.None, updateAccent: true);
+
+        if (mode == AppThemeMode.Noir)
+            dictionaries.Add(NoirPalette.Value);
     }
 
     private static AppThemeMode? RequestedTheme(string[] args)

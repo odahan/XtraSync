@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Color x:Key="NoirWindow">#080809</Color>
+  <Color x:Key="NoirSurface">#111113</Color>
+  <Color x:Key="NoirRaisedSurface">#19191C</Color>
+  <Color x:Key="NoirBorder">#303034</Color>
+
+  <SolidColorBrush x:Key="WindowBackground" Color="{StaticResource NoirWindow}"/>
+  <SolidColorBrush x:Key="ApplicationBackgroundBrush" Color="{StaticResource NoirWindow}"/>
+  <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="{StaticResource NoirSurface}"/>
+  <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="{StaticResource NoirRaisedSurface}"/>
+  <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="{StaticResource NoirBorder}"/>
+
+  <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{StaticResource NoirRaisedSurface}"/>
+  <SolidColorBrush x:Key="ContextMenuBackground" Color="{StaticResource NoirRaisedSurface}"/>
+  <SolidColorBrush x:Key="FlyoutBackground" Color="{StaticResource NoirRaisedSurface}"/>
+  <SolidColorBrush x:Key="AcrylicBackgroundFillColorDefaultBrush" Color="{StaticResource NoirRaisedSurface}"/>
+
+  <SolidColorBrush x:Key="MessageBoxBackground" Color="{StaticResource NoirWindow}"/>
+  <SolidColorBrush x:Key="MessageBoxTopOverlay" Color="{StaticResource NoirSurface}"/>
+  <SolidColorBrush x:Key="MessageBoxSeparatorBorderBrush" Color="{StaticResource NoirBorder}"/>
+</ResourceDictionary>
