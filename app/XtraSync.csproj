@@ -2,8 +2,9 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <UseWPF>true</UseWPF>
+    <StartupObject>XtraSync.Program</StartupObject>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseSharedCompilation>false</UseSharedCompilation>
@@ -12,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="OD.GitHubUpdater" Version="1.0.1" />
     <EmbeddedResource Include="..\docs\XtraSync-help.html" LogicalName="XtraSync.UserHelp.html" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <Resource Include="Assets\XtraSync.ico" />

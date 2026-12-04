@@ -86,6 +86,10 @@ public partial class MainViewModel : ObservableObject
     private MirrorMode? lastMode;
     private bool hasOperation;
     private bool restarting;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CompareCommand), nameof(MirrorRightCommand), nameof(MirrorLeftCommand),
+        nameof(SynchronizeBothCommand), nameof(RestartCommand))]
+    private bool isUpdateShutdownPending;
     private int generation;
     public bool CanEdit => !IsBusy;
     public string PauseLabel => IsPaused ? "Resume" : "Pause";
@@ -286,7 +290,10 @@ public partial class MainViewModel : ObservableObject
             errorPolicy.WithReadErrorLimit(readLimit));
     }
 
-    private bool CanRun() => !IsBusy;
+    private bool CanRun() => !IsBusy && !IsUpdateShutdownPending;
+
+    /// <summary>Indicates whether shutdown for an update can proceed without interrupting an operation.</summary>
+    internal bool CanInstallUpdate => CanRun() && !restarting;
 
     partial void OnRowsChanged(List<ComparisonRow> value) => OnResultsChanged();
 
@@ -361,7 +368,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     partial void OnIsPausedChanged(bool value) => OnPropertyChanged(nameof(PauseLabel));
-    private bool CanRestart() => hasOperation && !restarting && (!IsBusy || CanControl);
+    private bool CanRestart() => hasOperation && !restarting && !IsUpdateShutdownPending && (!IsBusy || CanControl);
     private bool CanPauseOrStop() => IsBusy && CanControl;
 
     [RelayCommand(CanExecute = nameof(CanPauseOrStop))]
@@ -420,6 +427,9 @@ public partial class MainViewModel : ObservableObject
 
     private Task StartAsync(MirrorMode? mode)
     {
+        if (IsUpdateShutdownPending)
+            return Task.CompletedTask;
+
         lastMode = mode;
         hasOperation = true;
         activeOperation = RunAsync(mode);

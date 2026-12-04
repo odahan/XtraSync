@@ -41,6 +41,7 @@
             <TextBlock Text="FOLDER COMPARISON &amp; SYNCHRONIZATION" Style="{StaticResource SectionLabel}" Margin="14,4,0,0" VerticalAlignment="Center"/>
           </StackPanel>
           <TextBlock Text="{Binding HelpError}" Foreground="{DynamicResource SystemFillColorCautionBrush}" TextWrapping="Wrap" MaxWidth="780" HorizontalAlignment="Left"/>
+          <TextBlock x:Name="UpdateStatus" Style="{StaticResource MutedText}" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
           <ComboBox x:Name="ThemeSelector" Width="128" SelectionChanged="ThemeSelected" AutomationProperties.Name="Appearance"
@@ -51,6 +52,8 @@
           </ComboBox>
           <ui:Button Content="Buy Me a Coffee" Icon="{ui:SymbolIcon Heart24}" Click="OpenDonationPage" Margin="8,0,0,0"
                      ToolTip="Open Buy Me a Coffee in your browser to support XtraSync"/>
+          <ui:Button x:Name="CheckForUpdatesButton" Content="Updates" Click="CheckForUpdatesClicked" Margin="8,0,0,0"
+                     ToolTip="Check for updates" AutomationProperties.Name="Check for updates"/>
           <ui:Button Content="Help" Icon="{ui:SymbolIcon QuestionCircle24}" Command="{Binding HelpCommand}" Margin="8,0,0,0"
                      ToolTip="Open the bundled user guide in French or English. The HTML file is refreshed beside XtraSync.exe on every click."
                      AutomationProperties.Name="Open user guide"/>

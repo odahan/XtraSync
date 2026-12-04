@@ -29,6 +29,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Closing += async (_, e) =>
         {
             var viewModel = (MainViewModel)DataContext;
+            if (viewModel.IsUpdateShutdownPending && !closingForUpdate)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             if (viewModel.IsBusy && !closingAfterRun)
             {
                 e.Cancel = true;

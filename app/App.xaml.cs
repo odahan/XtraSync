@@ -1,5 +1,6 @@
 using System.Windows;
 using System.IO;
+using OD.GitHubUpdater;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
@@ -8,13 +9,26 @@ namespace XtraSync;
 public partial class App : Application
 {
     public static AppThemeMode CurrentTheme { get; private set; } = AppThemeMode.System;
+    internal UpdateDiagnostic? UpdateFailure { get; init; }
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
         try
         {
+            var preference = new ThemePreference();
+            preference.Load();
+            if (UpdateFailure is { } failure)
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                ApplyTheme(preference.Mode);
+                string title = failure.Code == UpdateErrorCode.NoPendingUpdate ? "No update pending" : "Update failed";
+                await UpdateDialog.ShowAsync(null, title, failure.Message);
+                Shutdown(1);
+                return;
+            }
+
             string? screenshotPath = null;
             int screenshotIndex = Array.IndexOf(e.Args, "--screenshot");
             if (screenshotIndex >= 0)
@@ -28,8 +42,6 @@ public partial class App : Application
                 screenshotPath = Path.GetFullPath(e.Args[screenshotIndex + 1]);
             }
 
-            var preference = new ThemePreference();
-            preference.Load();
             ApplyTheme(RequestedTheme(e.Args) ?? preference.Mode);
 
             Window window = screenshotPath is not null && e.Args.Contains("--filters")
@@ -43,6 +55,10 @@ public partial class App : Application
             if (screenshotPath is not null)
             {
                 ScreenshotCapture.Configure(window, screenshotPath);
+            }
+            else if (window is MainWindow mainWindow)
+            {
+                mainWindow.EnableUpdateChecks();
             }
 
             window.Show();

@@ -28,6 +28,21 @@ public sealed class MainViewModelTests : TestWorkspace
     }
 
     [Fact]
+    public async Task UpdateHandoffBlocksNewOperationsUntilTheReservationIsReleased()
+    {
+        var model = CreateViewModel();
+        await model.CompareCommand.ExecuteAsync(null);
+
+        model.IsUpdateShutdownPending = true;
+        IAsyncRelayCommand[] operations = [model.CompareCommand, model.MirrorRightCommand,
+            model.MirrorLeftCommand, model.SynchronizeBothCommand, model.RestartCommand];
+        Assert.All(operations, command => Assert.False(command.CanExecute(null)));
+
+        model.IsUpdateShutdownPending = false;
+        Assert.All(operations, command => Assert.True(command.CanExecute(null)));
+    }
+
+    [Fact]
     public void ExplicitStoresCannotBeNull()
     {
         Assert.Throws<ArgumentNullException>(() => new MainViewModel(null!, new ExclusionList(), new RunLogStore(Root)));

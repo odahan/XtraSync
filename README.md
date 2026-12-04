@@ -2,9 +2,11 @@
 
 XtraSync is a Windows desktop application for comparing two folders, mirroring one folder to another, or synchronizing files in both directions. It shows the planned copies, replacements, and deletions before asking you to apply them.
 
-[Download XtraSync 1.1.0 for Windows x64](https://github.com/odahan/XtraSync/releases/tag/1.1.0)
+[Download the latest XtraSync release for Windows x64](https://github.com/odahan/XtraSync/releases/latest)
 
 Download `XtraSync.exe` and run it from a writable folder. The executable includes the .NET runtime and needs no installer. XtraSync writes its logs, optional reports, and generated help beside the executable.
+
+Starting with 1.1.1, XtraSync checks for updates at startup when its seven-day interval has elapsed. Click **Updates** to check immediately. XtraSync asks before downloading an update and restarts after installation. Download 1.1.1 or later manually if you are upgrading from an earlier version.
 
 ## Choose an operation
 
