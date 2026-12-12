@@ -14,7 +14,7 @@ public sealed record MirrorPlan(string Source, string Destination, List<FileActi
     bool IncludeSubfolders = true, bool BothWays = false, List<string>? Conflicts = null,
     string Exclusions = "", string FileExclusions = "", string FolderExclusions = "",
     bool DeleteExcludedFromDestination = false, RunLogStore? RunArtifacts = null,
-    ErrorPolicy? ErrorPolicy = null, IReadOnlySet<string>? UnavailablePaths = null);
+    ErrorPolicy? ErrorPolicy = null, IReadOnlySet<string>? UnavailablePaths = null, bool UpdateOnly = false);
 
 public static class FolderService
 {
@@ -42,11 +42,18 @@ public static class FolderService
         OperationControl? control = null, string exclusions = "", HashSet<string>? protectedFolders = null,
         string fileExclusions = "", string folderExclusions = "", RunLogStore? runArtifacts = null,
         HashSet<string>? protectedRuntimeFolders = null, ErrorPolicy? errorPolicy = null)
+        => Scan(root, includeSubfolders, control, exclusions, protectedFolders, fileExclusions, folderExclusions,
+            runArtifacts, protectedRuntimeFolders, errorPolicy, null);
+
+    private static ScanSnapshot Scan(string root, bool includeSubfolders, OperationControl? control,
+        string exclusions, HashSet<string>? protectedFolders, string fileExclusions, string folderExclusions,
+        RunLogStore? runArtifacts, HashSet<string>? protectedRuntimeFolders, ErrorPolicy? errorPolicy,
+        HashSet<string>? skippedPaths)
     {
         using var owned = control is null ? new OperationControl() : null;
         control ??= owned!;
         return ResilientOperations.Scan(root, includeSubfolders, control, exclusions, protectedFolders,
-            fileExclusions, folderExclusions, runArtifacts, protectedRuntimeFolders, errorPolicy ?? new());
+            fileExclusions, folderExclusions, runArtifacts, protectedRuntimeFolders, errorPolicy ?? new(), skippedPaths);
     }
     public static string Status(Entry? left, Entry? right, ComparisonSettings settings)
     {
@@ -115,7 +122,9 @@ public static class FolderService
         ErrorPolicy policy = settings.ErrorPolicy ?? new();
         (left, right) = ValidateRoots(left, right, policy.FileSystem);
         policy.EnsureRoots([left, right], control);
-        if (mode == MirrorMode.Both) return PlanBoth(left, right, settings, control);
+        if (mode == MirrorMode.Both) return PlanSynchronization(left, right, settings, control, bothWays: true);
+        if (mode == MirrorMode.UpdateRight) return PlanSynchronization(left, right, settings, control, bothWays: false);
+        if (mode == MirrorMode.UpdateLeft) return PlanSynchronization(right, left, settings, control, bothWays: false);
         string source = mode == MirrorMode.Right ? left : right;
         string destination = mode == MirrorMode.Right ? right : left;
         var protectedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -172,25 +181,34 @@ public static class FolderService
         return plan;
     }
 
-    /// <summary>Builds a non-deleting bidirectional plan and preserves ambiguous conflicts.</summary>
-    private static MirrorPlan PlanBoth(string left, string right, ComparisonSettings settings, OperationControl control)
+    /// <summary>Plans copies of missing or newer entries while preserving ambiguous conflicts.</summary>
+    private static MirrorPlan PlanSynchronization(string source, string destination, ComparisonSettings settings,
+        OperationControl control, bool bothWays)
     {
         ErrorPolicy policy = settings.ErrorPolicy ?? new();
-        var first = Scan(left, settings.IncludeSubfolders, control, settings.Exclusions,
+        var first = Scan(source, settings.IncludeSubfolders, control, settings.Exclusions,
             fileExclusions: settings.FileExclusions, folderExclusions: settings.FolderExclusions, runArtifacts: settings.RunArtifacts, errorPolicy: policy);
-        var second = Scan(right, settings.IncludeSubfolders, control, settings.Exclusions,
-            fileExclusions: settings.FileExclusions, folderExclusions: settings.FolderExclusions, runArtifacts: settings.RunArtifacts, errorPolicy: policy);
+        HashSet<string>? skippedTargets = bothWays ? null : new(StringComparer.OrdinalIgnoreCase);
+        var second = Scan(destination, settings.IncludeSubfolders, control, settings.Exclusions, null,
+            settings.FileExclusions, settings.FolderExclusions, settings.RunArtifacts, null, policy, skippedTargets);
         var actions = new List<FileAction>();
         var conflicts = new List<string>();
         var blocked = new List<string>();
-        string[] paths = first.Keys.Union(second.Keys, StringComparer.OrdinalIgnoreCase)
+        IEnumerable<string> candidates = bothWays ? first.Keys.Union(second.Keys, StringComparer.OrdinalIgnoreCase) : first.Keys;
+        string[] paths = candidates
             .OrderBy(x => x.Length).ThenBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
-        control.Begin("Planning two-way synchronization", paths.Length, OperationStage.Planning);
+        control.Begin(bothWays ? "Planning two-way synchronization" : "Planning update", paths.Length, OperationStage.Planning);
         foreach (string path in paths)
         {
             control.Checkpoint();
-            control.ProcessedItem(Path.Combine(left, path));
+            control.ProcessedItem(Path.Combine(source, path));
             if (blocked.Any(parent => path.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) continue;
+            if (skippedTargets?.Contains(path) == true)
+            {
+                conflicts.Add(path + " (destination entry is outside the selected scope)");
+                blocked.Add(path);
+                continue;
+            }
             first.TryGetValue(path, out Entry? a);
             second.TryGetValue(path, out Entry? b);
             if (a is not null && b is not null && a.IsDirectory != b.IsDirectory)
@@ -206,12 +224,13 @@ public static class FolderService
                 continue;
             }
             string status = Status(a, b, settings);
-            if (status is "Equal" or "Folder") continue;
+            if (status is "Equal" or "Folder" || (!bothWays && status == "Right newer")) continue;
             if (status is "Left newer" or "Right newer") actions.Add(new("Copy file", path, status == "Right newer"));
             else conflicts.Add(path + " (no newer version under the selected rules)");
         }
-        var plan = new MirrorPlan(left, right, actions, first, second, settings.IncludeSubfolders, true, conflicts, settings.Exclusions,
-            settings.FileExclusions, settings.FolderExclusions, RunArtifacts: settings.RunArtifacts, ErrorPolicy: policy);
+        var plan = new MirrorPlan(source, destination, actions, first, second, settings.IncludeSubfolders, bothWays, conflicts,
+            settings.Exclusions, settings.FileExclusions, settings.FolderExclusions, RunArtifacts: settings.RunArtifacts,
+            ErrorPolicy: policy, UpdateOnly: !bothWays);
         plan = ProtectUnknown(plan, first, second);
         PublishPreview(plan, control);
         return plan;
@@ -231,6 +250,9 @@ public static class FolderService
 
     public static ExecutionResult Execute(MirrorPlan plan, OperationControl? control = null)
     {
+        if (plan.UpdateOnly && plan.Actions.Any(action => action.Reverse || action.Kind is not ("Create folder" or "Copy file")))
+            throw new RunAbortedException(ErrorCategory.Safety, "An update can only create folders and copy files to the destination.");
+
         bool ownsControl = control is null;
         control ??= new OperationControl();
         try { return ResilientOperations.Execute(plan, control, plan.ErrorPolicy ?? new()); }

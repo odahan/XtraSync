@@ -28,11 +28,13 @@ public sealed class ReviewDialogViewModel
 
     public ReviewDialogViewModel(MirrorPlan plan)
     {
-        Title = plan.BothWays ? "Review two-way synchronization" : "Review mirror operations";
+        Title = plan.UpdateOnly ? "Review update operations" : plan.BothWays ? "Review two-way synchronization" : "Review mirror operations";
         Roots = plan.BothWays ? $"Left: {plan.Source}\nRight: {plan.Destination}"
             : $"Source: {plan.Source}\nDestination: {plan.Destination}";
-        ApplyLabel = plan.BothWays ? "Apply synchronization" : "Apply mirror";
-        Warning = plan.BothWays
+        ApplyLabel = plan.UpdateOnly ? "Apply update" : plan.BothWays ? "Apply synchronization" : "Apply mirror";
+        Warning = plan.UpdateOnly
+            ? "Missing items and newer source files will be copied to the destination. Destination-only items are preserved."
+            : plan.BothWays
             ? "Missing files and newer versions will be copied in either direction. Existing versions may be replaced. No deletions."
             : "The destination will be made to match the source. Deletions are permanent and replaced files are overwritten. " +
                 (plan.DeleteExcludedFromDestination ? "Excluded target items are included in the deletions below."

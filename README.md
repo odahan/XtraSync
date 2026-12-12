@@ -1,6 +1,6 @@
 # XtraSync
 
-XtraSync is a Windows desktop application for comparing two folders, mirroring one folder to another, or synchronizing files in both directions. It shows the planned copies, replacements, and deletions before asking you to apply them.
+XtraSync is a Windows desktop application for comparing two folders, updating or mirroring one folder from another, or synchronizing files in both directions. It shows the planned copies, replacements, and deletions before asking you to apply them.
 
 [Download the latest XtraSync release for Windows x64](https://github.com/odahan/XtraSync/releases/latest)
 
@@ -15,9 +15,11 @@ Starting with 1.1.1, XtraSync checks for updates at startup when its seven-day i
 | **Compare folders** | Lists differences using file size and modification time. Leaves the selected folders' data untouched. |
 | **Mirror to right →** | Makes the right folder match the left within the selected scope. The left folder is the source. |
 | **← Mirror to left** | Makes the left folder match the right within the selected scope. The right folder is the source. |
+| **Update to right →** | Copies missing items and newer versions from left to right. Preserves right-only items and newer right-side versions. |
+| **← Update to left** | Copies missing items and newer versions from right to left. Preserves left-only items and newer left-side versions. |
 | **Synchronize Both Way** | Copies missing files and identifiable newer versions in either direction. Preserves unresolved conflicts and does not propagate deletions. |
 
-Start with **Compare folders**, then review the direction, file counts, and sizes before applying a mirror or synchronization. Mirror deletions are permanent, and completed changes are retained if a run stops early.
+Start with **Compare folders**, then review the direction, file counts, and sizes before applying an update, mirror, or synchronization. Mirror deletions are permanent, and completed changes are retained if a run stops early.
 
 ## Filters, progress, and reports
 

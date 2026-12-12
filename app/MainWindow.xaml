@@ -95,6 +95,10 @@
         <ui:Button Content="Compare folders" Appearance="Primary" Icon="{ui:SymbolIcon Search24}" Command="{Binding CompareCommand}" Margin="0,0,8,0"/>
         <ui:Button Content="Mirror to right →" Command="{Binding MirrorRightCommand}" Margin="0,0,8,0"/>
         <ui:Button Content="← Mirror to left" Command="{Binding MirrorLeftCommand}" Margin="0,0,8,0"/>
+        <ui:Button Content="Update to right →" Command="{Binding UpdateRightCommand}" Margin="0,0,8,0"
+                   ToolTip="Copy missing items and newer files from left to right. Preserve items that exist only on the right."/>
+        <ui:Button Content="← Update to left" Command="{Binding UpdateLeftCommand}" Margin="0,0,8,0"
+                   ToolTip="Copy missing items and newer files from right to left. Preserve items that exist only on the left."/>
         <ui:Button Content="Synchronize Both Way" Icon="{ui:SymbolIcon ArrowSwap24}" Command="{Binding SynchronizeBothCommand}" Margin="0,0,8,0"
                    ToolTip="Copy missing files and newer versions in either direction. Ambiguous conflicts are preserved and listed in the preview."/>
       </WrapPanel>
@@ -119,7 +123,7 @@
                 <StackPanel Grid.Column="2">
                   <TextBlock Text="MIRROR &amp; OUTPUT" Style="{StaticResource SectionLabel}"/>
                   <ui:ToggleSwitch Content="Delete excluded items from mirror destination" IsChecked="{Binding DeleteExcludedFromDestination}" Margin="0,0,0,8"
-                                   ToolTip="Off by default. Only for Mirror to right/left: excluded target items are listed for deletion in the review and removed after Apply mirror. Both-way synchronization always ignores exclusions without deleting them."/>
+                                   ToolTip="Off by default. Applies to Mirror to right/left only. Excluded target items are listed for deletion in the review and removed after Apply mirror."/>
                   <ui:ToggleSwitch Content="Compare folders after mirroring" IsChecked="{Binding CompareAfterMirroring}" Margin="0,0,0,8"
                                    ToolTip="Scan both folders again after Mirror to right or Mirror to left to update the results table."/>
                   <ui:ToggleSwitch Content="Create HTML report after this run" IsChecked="{Binding GenerateHtmlReport}" Margin="0,0,0,8"

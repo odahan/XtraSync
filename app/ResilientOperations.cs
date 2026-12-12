@@ -40,7 +40,7 @@ internal static class ResilientOperations
 
     internal static ScanSnapshot Scan(string root, bool recursive, OperationControl control,
         string exclusions, HashSet<string>? protectedFolders, string fileExclusions, string folderExclusions,
-        RunLogStore? artifacts, HashSet<string>? runtimeFolders, ErrorPolicy policy)
+        RunLogStore? artifacts, HashSet<string>? runtimeFolders, ErrorPolicy policy, HashSet<string>? skippedPaths)
     {
         var common = ExclusionList.Matcher(exclusions);
         var files = ExclusionList.Matcher(fileExclusions);
@@ -72,13 +72,23 @@ internal static class ResilientOperations
                 string relative = Path.GetRelativePath(root, path);
                 if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path), @"\.xtrasync-[a-f0-9]{32}\.tmp$",
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)
-                    || artifacts?.IsArtifact(path) == true) { Protect(relative, runtimeFolders); continue; }
-                if (common(relative)) { Protect(relative, protectedFolders); continue; }
+                || artifacts?.IsArtifact(path) == true)
+                {
+                    Protect(relative, runtimeFolders);
+                    skippedPaths?.Add(relative);
+                    continue;
+                }
+                if (common(relative)) { Protect(relative, protectedFolders); skippedPaths?.Add(relative); continue; }
                 var attributes = policy.Try(() => policy.FileSystem.Attributes(path), [root], control, path, "Read attributes");
                 if (!attributes.Succeeded) { Unavailable(path, attributes.Error!, attributes.Category, null); continue; }
                 bool folder = (attributes.Value & FileAttributes.Directory) != 0;
-                if (folder ? folders(relative) : files(relative)) { Protect(relative, protectedFolders); continue; }
-                if (!recursive && folder) continue;
+                if (folder ? folders(relative) : files(relative))
+                {
+                    Protect(relative, protectedFolders);
+                    skippedPaths?.Add(relative);
+                    continue;
+                }
+                if (!recursive && folder) { skippedPaths?.Add(relative); continue; }
                 if ((attributes.Value & FileAttributes.ReparsePoint) != 0)
                     throw new RunAbortedException(ErrorCategory.Safety, $"Linked files and folders are not supported: {path}");
                 var metadata = policy.Try(() => ReadEntry(policy.FileSystem, root, path, policy, control), [root], control, path, "Read metadata");
@@ -95,7 +105,7 @@ internal static class ResilientOperations
     private static HashSet<string> Revalidate(MirrorPlan plan, OperationControl control, ErrorPolicy policy)
     {
         var unknown = new HashSet<string>(plan.UnavailablePaths ?? new HashSet<string>(), StringComparer.OrdinalIgnoreCase);
-        bool cleanup = plan.DeleteExcludedFromDestination && !plan.BothWays;
+        bool cleanup = plan.DeleteExcludedFromDestination && !plan.BothWays && !plan.UpdateOnly;
         foreach (var side in new[] { (Root: plan.Source, Before: plan.SourceSnapshot, Filter: true),
             (Root: plan.Destination, Before: plan.DestinationSnapshot, Filter: !cleanup) })
         {
@@ -154,7 +164,7 @@ internal static class ResilientOperations
                     .TryGetValue(action.RelativePath, out var existing) && existing.IsDirectory)
             .ToDictionary(action => Path.Combine(action.Reverse ? plan.Source : plan.Destination, action.RelativePath),
                 action => action, StringComparer.OrdinalIgnoreCase);
-        control.Begin(plan.BothWays ? "Synchronizing" : "Mirroring", plan.Actions.Count,
+        control.Begin(plan.UpdateOnly ? "Updating" : plan.BothWays ? "Synchronizing" : "Mirroring", plan.Actions.Count,
             OperationStage.Executing, OperationStatistics.FromPlan(plan));
         void Problem(FileAction action, string target, ErrorCategory category, IssueOutcome outcome, string message, Exception? exception = null)
         {

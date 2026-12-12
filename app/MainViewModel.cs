@@ -88,7 +88,7 @@ public partial class MainViewModel : ObservableObject
     private bool restarting;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CompareCommand), nameof(MirrorRightCommand), nameof(MirrorLeftCommand),
-        nameof(SynchronizeBothCommand), nameof(RestartCommand))]
+        nameof(UpdateRightCommand), nameof(UpdateLeftCommand), nameof(SynchronizeBothCommand), nameof(RestartCommand))]
     private bool isUpdateShutdownPending;
     private int generation;
     public bool CanEdit => !IsBusy;
@@ -353,6 +353,8 @@ public partial class MainViewModel : ObservableObject
         CompareCommand.NotifyCanExecuteChanged();
         MirrorRightCommand.NotifyCanExecuteChanged();
         MirrorLeftCommand.NotifyCanExecuteChanged();
+        UpdateRightCommand.NotifyCanExecuteChanged();
+        UpdateLeftCommand.NotifyCanExecuteChanged();
         SynchronizeBothCommand.NotifyCanExecuteChanged();
         BrowseLeftCommand.NotifyCanExecuteChanged();
         BrowseRightCommand.NotifyCanExecuteChanged();
@@ -423,6 +425,12 @@ public partial class MainViewModel : ObservableObject
     private Task MirrorLeftAsync() => StartAsync(MirrorMode.Left);
 
     [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task UpdateRightAsync() => StartAsync(MirrorMode.UpdateRight);
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task UpdateLeftAsync() => StartAsync(MirrorMode.UpdateLeft);
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
     private Task SynchronizeBothAsync() => StartAsync(MirrorMode.Both);
 
     private Task StartAsync(MirrorMode? mode)
@@ -442,7 +450,8 @@ public partial class MainViewModel : ObservableObject
         long lastSequence = 0;
         bool completedSuccessfully = false;
         bool finalComparisonSkipped = false;
-        bool compareAfterExecution = mode == MirrorMode.Both || CompareAfterMirroring;
+        bool updateOnly = mode is MirrorMode.UpdateLeft or MirrorMode.UpdateRight;
+        bool compareAfterExecution = mode == MirrorMode.Both || (!updateOnly && CompareAfterMirroring);
         bool createHtml = GenerateHtmlReport;
         runReadErrorLimit = ReadErrorLimit;
         RunLogSession? run = null;
@@ -504,6 +513,8 @@ public partial class MainViewModel : ObservableObject
             {
                 MirrorMode.Left => "Mirror to left",
                 MirrorMode.Right => "Mirror to right",
+                MirrorMode.UpdateLeft => "Update to left",
+                MirrorMode.UpdateRight => "Update to right",
                 MirrorMode.Both => "Synchronize both ways",
                 _ => "Compare folders"
             };
@@ -517,6 +528,9 @@ public partial class MainViewModel : ObservableObject
             if (mode == MirrorMode.Both && DeleteExcludedFromDestination)
                 operation.Issue(new(ErrorCategory.Configuration, IssueOutcome.Warning, "Starting", "Options", "",
                     "Delete excluded target items is ignored in two-way synchronization. No deletions will be performed."));
+            if (updateOnly && DeleteExcludedFromDestination)
+                operation.Issue(new(ErrorCategory.Configuration, IssueOutcome.Warning, "Starting", "Options", "",
+                    "Delete excluded target items is ignored when updating."));
             RememberExclusions();
             RememberFolder(true);
             RememberFolder(false);
@@ -543,7 +557,7 @@ public partial class MainViewModel : ObservableObject
                     operation.Snapshot.Phase, "Plan", conflict, $"Conflict left unchanged: {conflict}"));
                 if (plan.Actions.Count == 0 && conflicts == 0)
                 {
-                    Status = "The folders already match the comparison rules.";
+                    Status = updateOnly ? "No updates are needed in the destination." : "The folders already match the comparison rules.";
                     completedSuccessfully = true;
                     return;
                 }
@@ -571,7 +585,7 @@ public partial class MainViewModel : ObservableObject
                 OperationSummary = SummarizeOperations(rows);
                 ShowingOperations = true;
                 ShowResults?.Invoke();
-                Status = mode == MirrorMode.Both ? "Synchronizing both ways…" : "Mirroring folders…";
+                Status = updateOnly ? "Updating destination…" : mode == MirrorMode.Both ? "Synchronizing both ways…" : "Mirroring folders…";
                 ExecutionResult result = await Task.Run(() => FolderService.Execute(plan, operation));
                 UpdateProgress(operation.Snapshot);
                 if (compareAfterExecution)
@@ -585,7 +599,8 @@ public partial class MainViewModel : ObservableObject
                 {
                     finalComparisonSkipped = true;
                 }
-                Status = $"{(mode == MirrorMode.Both ? "Synchronization" : "Mirror")} finished · " +
+                string completedOperation = updateOnly ? "Update" : mode == MirrorMode.Both ? "Synchronization" : "Mirror";
+                Status = $"{completedOperation} finished · " +
                     $"{result.Applied.CopyFiles + result.Applied.DeleteFiles + result.Applied.CreateFolders + result.Applied.DeleteFolders:N0} operations completed · {conflicts:N0} conflicts left unchanged.";
             }
             completedSuccessfully = true;

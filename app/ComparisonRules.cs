@@ -16,7 +16,9 @@ public enum MirrorMode
 {
     Left = 3,
     Right = 4,
-    Both = 5
+    Both = 5,
+    UpdateLeft,
+    UpdateRight
 }
 
 /// <summary>Implements the verified FILETIME rules from original function 0x00996A00.</summary>
