@@ -23,6 +23,8 @@ public static class FolderService
         fileSystem ??= new();
         left = Path.TrimEndingDirectorySeparator(Path.GetFullPath(left));
         right = Path.TrimEndingDirectorySeparator(Path.GetFullPath(right));
+        ResilientOperations.RejectSystemVolumeInformationRoot(left);
+        ResilientOperations.RejectSystemVolumeInformationRoot(right);
         if (!fileSystem.DirectoryExists(left) || !fileSystem.DirectoryExists(right))
             throw new RunAbortedException(ErrorCategory.RootUnavailable,
                 $"Both folders must exist and be accessible before comparison: {left} | {right}");
@@ -48,12 +50,13 @@ public static class FolderService
     private static ScanSnapshot Scan(string root, bool includeSubfolders, OperationControl? control,
         string exclusions, HashSet<string>? protectedFolders, string fileExclusions, string folderExclusions,
         RunLogStore? runArtifacts, HashSet<string>? protectedRuntimeFolders, ErrorPolicy? errorPolicy,
-        HashSet<string>? skippedPaths)
+        HashSet<string>? skippedPaths, bool excludeSystemVolumeInformation = false)
     {
         using var owned = control is null ? new OperationControl() : null;
         control ??= owned!;
         return ResilientOperations.Scan(root, includeSubfolders, control, exclusions, protectedFolders,
-            fileExclusions, folderExclusions, runArtifacts, protectedRuntimeFolders, errorPolicy ?? new(), skippedPaths);
+            fileExclusions, folderExclusions, runArtifacts, protectedRuntimeFolders, errorPolicy ?? new(), skippedPaths,
+            excludeSystemVolumeInformation);
     }
     public static string Status(Entry? left, Entry? right, ComparisonSettings settings)
     {
@@ -83,10 +86,11 @@ public static class FolderService
         ErrorPolicy policy = settings.ErrorPolicy ?? new();
         (leftRoot, rightRoot) = ValidateRoots(leftRoot, rightRoot, policy.FileSystem);
         policy.EnsureRoots([leftRoot, rightRoot], control);
-        var left = Scan(leftRoot, settings.IncludeSubfolders, control, settings.Exclusions,
-            fileExclusions: settings.FileExclusions, folderExclusions: settings.FolderExclusions, runArtifacts: settings.RunArtifacts, errorPolicy: policy);
-        var right = Scan(rightRoot, settings.IncludeSubfolders, control, settings.Exclusions,
-            fileExclusions: settings.FileExclusions, folderExclusions: settings.FolderExclusions, runArtifacts: settings.RunArtifacts, errorPolicy: policy);
+        bool excludeSystemVolumeInformation = ResilientOperations.IsVolumeRoot(leftRoot) || ResilientOperations.IsVolumeRoot(rightRoot);
+        var left = Scan(leftRoot, settings.IncludeSubfolders, control, settings.Exclusions, null,
+            settings.FileExclusions, settings.FolderExclusions, settings.RunArtifacts, null, policy, null, excludeSystemVolumeInformation);
+        var right = Scan(rightRoot, settings.IncludeSubfolders, control, settings.Exclusions, null,
+            settings.FileExclusions, settings.FolderExclusions, settings.RunArtifacts, null, policy, null, excludeSystemVolumeInformation);
         string[] paths = left.Keys.Union(right.Keys, StringComparer.OrdinalIgnoreCase)
             .Union(left.UnavailablePaths, StringComparer.OrdinalIgnoreCase).Union(right.UnavailablePaths, StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -129,13 +133,15 @@ public static class FolderService
         string destination = mode == MirrorMode.Right ? right : left;
         var protectedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var runtimeFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool excludeSystemVolumeInformation = ResilientOperations.IsVolumeRoot(source) || ResilientOperations.IsVolumeRoot(destination);
         var sourceEntries = Scan(source, settings.IncludeSubfolders, control, settings.Exclusions,
             settings.DeleteExcludedFromDestination ? null : protectedFolders, settings.FileExclusions, settings.FolderExclusions,
-            settings.RunArtifacts, runtimeFolders, policy);
+            settings.RunArtifacts, runtimeFolders, policy, null, excludeSystemVolumeInformation);
         var destinationEntries = settings.DeleteExcludedFromDestination
-            ? Scan(destination, settings.IncludeSubfolders, control, runArtifacts: settings.RunArtifacts, protectedRuntimeFolders: runtimeFolders, errorPolicy: policy)
+            ? Scan(destination, settings.IncludeSubfolders, control, "", null, "", "", settings.RunArtifacts,
+                runtimeFolders, policy, null, excludeSystemVolumeInformation)
             : Scan(destination, settings.IncludeSubfolders, control, settings.Exclusions, protectedFolders,
-                settings.FileExclusions, settings.FolderExclusions, settings.RunArtifacts, runtimeFolders, policy);
+                settings.FileExclusions, settings.FolderExclusions, settings.RunArtifacts, runtimeFolders, policy, null, excludeSystemVolumeInformation);
         var actions = new List<FileAction>();
         control.Begin("Planning mirror", sourceEntries.Count + destinationEntries.Count, OperationStage.Planning);
         foreach (Entry entry in destinationEntries.Values.OrderByDescending(x => x.RelativePath.Length))
@@ -186,11 +192,12 @@ public static class FolderService
         OperationControl control, bool bothWays)
     {
         ErrorPolicy policy = settings.ErrorPolicy ?? new();
-        var first = Scan(source, settings.IncludeSubfolders, control, settings.Exclusions,
-            fileExclusions: settings.FileExclusions, folderExclusions: settings.FolderExclusions, runArtifacts: settings.RunArtifacts, errorPolicy: policy);
+        bool excludeSystemVolumeInformation = ResilientOperations.IsVolumeRoot(source) || ResilientOperations.IsVolumeRoot(destination);
+        var first = Scan(source, settings.IncludeSubfolders, control, settings.Exclusions, null,
+            settings.FileExclusions, settings.FolderExclusions, settings.RunArtifacts, null, policy, null, excludeSystemVolumeInformation);
         HashSet<string>? skippedTargets = bothWays ? null : new(StringComparer.OrdinalIgnoreCase);
         var second = Scan(destination, settings.IncludeSubfolders, control, settings.Exclusions, null,
-            settings.FileExclusions, settings.FolderExclusions, settings.RunArtifacts, null, policy, skippedTargets);
+            settings.FileExclusions, settings.FolderExclusions, settings.RunArtifacts, null, policy, skippedTargets, excludeSystemVolumeInformation);
         var actions = new List<FileAction>();
         var conflicts = new List<string>();
         var blocked = new List<string>();

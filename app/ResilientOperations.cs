@@ -5,6 +5,20 @@ namespace XtraSync;
 /// <summary>Applies retry decisions without allowing unknown data or failed prerequisites to authorize writes.</summary>
 internal static class ResilientOperations
 {
+    private const string SystemVolumeInformation = "System Volume Information";
+
+    internal static bool IsVolumeRoot(string path) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(path),
+            Path.TrimEndingDirectorySeparator(Path.GetPathRoot(path)!), StringComparison.OrdinalIgnoreCase);
+
+    internal static void RejectSystemVolumeInformationRoot(string path)
+    {
+        string fullPath = Path.GetFullPath(path);
+        string systemFolder = Path.Combine(Path.GetPathRoot(fullPath)!, SystemVolumeInformation);
+        if (Contains(fullPath, systemFolder))
+            throw new RunAbortedException(ErrorCategory.Safety, $"Windows system folders cannot be selected: {path}");
+    }
+
     internal static bool Contains(string path, string scope) => scope.Length == 0
         || path.Equals(scope, StringComparison.OrdinalIgnoreCase)
         || path.StartsWith(Path.EndsInDirectorySeparator(scope) ? scope : scope + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
@@ -40,8 +54,11 @@ internal static class ResilientOperations
 
     internal static ScanSnapshot Scan(string root, bool recursive, OperationControl control,
         string exclusions, HashSet<string>? protectedFolders, string fileExclusions, string folderExclusions,
-        RunLogStore? artifacts, HashSet<string>? runtimeFolders, ErrorPolicy policy, HashSet<string>? skippedPaths)
+        RunLogStore? artifacts, HashSet<string>? runtimeFolders, ErrorPolicy policy, HashSet<string>? skippedPaths,
+        bool excludeSystemVolumeInformation)
     {
+        RejectSystemVolumeInformationRoot(root);
+        excludeSystemVolumeInformation |= IsVolumeRoot(Path.GetFullPath(root));
         var common = ExclusionList.Matcher(exclusions);
         var files = ExclusionList.Matcher(fileExclusions);
         var folders = ExclusionList.Matcher(folderExclusions);
@@ -70,6 +87,8 @@ internal static class ResilientOperations
             {
                 control.Checkpoint();
                 string relative = Path.GetRelativePath(root, path);
+                if (excludeSystemVolumeInformation && relative.Equals(SystemVolumeInformation, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path), @"\.xtrasync-[a-f0-9]{32}\.tmp$",
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)
                 || artifacts?.IsArtifact(path) == true)
@@ -106,12 +125,14 @@ internal static class ResilientOperations
     {
         var unknown = new HashSet<string>(plan.UnavailablePaths ?? new HashSet<string>(), StringComparer.OrdinalIgnoreCase);
         bool cleanup = plan.DeleteExcludedFromDestination && !plan.BothWays && !plan.UpdateOnly;
+        bool excludeSystemVolumeInformation = IsVolumeRoot(plan.Source) || IsVolumeRoot(plan.Destination);
         foreach (var side in new[] { (Root: plan.Source, Before: plan.SourceSnapshot, Filter: true),
             (Root: plan.Destination, Before: plan.DestinationSnapshot, Filter: !cleanup) })
         {
-            ScanSnapshot after = FolderService.Scan(side.Root, plan.IncludeSubfolders, control,
-                side.Filter ? plan.Exclusions : "", fileExclusions: side.Filter ? plan.FileExclusions : "",
-                folderExclusions: side.Filter ? plan.FolderExclusions : "", runArtifacts: plan.RunArtifacts, errorPolicy: policy);
+            ScanSnapshot after = Scan(side.Root, plan.IncludeSubfolders, control,
+                side.Filter ? plan.Exclusions : "", protectedFolders: null, side.Filter ? plan.FileExclusions : "",
+                side.Filter ? plan.FolderExclusions : "", plan.RunArtifacts, runtimeFolders: null, policy,
+                skippedPaths: null, excludeSystemVolumeInformation);
             unknown.UnionWith(after.UnavailablePaths);
             foreach (Entry old in side.Before.Values.OrderBy(entry => entry.RelativePath.Length))
             {
